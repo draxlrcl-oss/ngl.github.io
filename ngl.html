@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>NGL Anónima</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f7f7fa; margin: 0; }
+    .container { max-width: 400px; margin: 40px auto; background: #fff; border-radius: 10px; box-shadow: 0 2px 8px #0001; padding: 24px; }
+    h2 { text-align: center; }
+    .hidden { display: none; }
+    input, button { width: 100%; padding: 10px; margin: 8px 0; border-radius: 5px; border: 1px solid #ccc; }
+    button { background: #7c3aed; color: #fff; border: none; cursor: pointer; }
+    nav { display: flex; justify-content: space-between; margin-bottom: 16px; }
+    nav button { width: 48%; }
+    .link-box { background: #f3f0ff; padding: 10px; border-radius: 5px; word-break: break-all; margin-bottom: 10px; }
+    .msg { background: #f7f7fa; border-left: 4px solid #7c3aed; margin: 8px 0; padding: 8px; border-radius: 5px; }
+    .msg-date { font-size: 0.8em; color: #888; }
+    .center { text-align: center; }
+    .logout { background: #e53e3e; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="auth-section">
+      <h2>Iniciar sesión / Registrarse</h2>
+      <input type="email" id="email" placeholder="Correo electrónico" required>
+      <input type="text" id="phone" placeholder="Número de teléfono" required>
+      <button onclick="register()">Registrarse</button>
+      <button onclick="login()">Iniciar sesión</button>
+    </div>
+
+    <div id="main-section" class="hidden">
+      <nav>
+        <button onclick="showHome()">Inicio</button>
+        <button onclick="showInbox()">Buzón</button>
+      </nav>
+      <div id="home-section">
+        <h2>Generar Link</h2>
+        <div class="link-box" id="my-link"></div>
+        <button onclick="copyLink()">Copiar link</button>
+        <div class="center" style="margin-top:20px;">
+          <button class="logout" onclick="logout()">Cerrar sesión</button>
+        </div>
+      </div>
+      <div id="inbox-section" class="hidden">
+        <h2>Buzón</h2>
+        <div id="messages"></div>
+        <div class="center" style="margin-top:20px;">
+          <button class="logout" onclick="logout()">Cerrar sesión</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="send-section" class="hidden">
+      <h2>Enviar mensaje anónimo</h2>
+      <form onsubmit="sendMessage(event)">
+        <textarea id="anon-msg" rows="4" placeholder="Escribe tu mensaje..." required style="width:100%;"></textarea>
+        <button type="submit">Enviar</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // Simulación de "base de datos" en localStorage
+    function getUsers() {
+      return JSON.parse(localStorage.getItem('ngl_users') || '{}');
+    }
+    function setUsers(users) {
+      localStorage.setItem('ngl_users', JSON.stringify(users));
+    }
+    function getMessages() {
+      return JSON.parse(localStorage.getItem('ngl_msgs') || '{}');
+    }
+    function setMessages(msgs) {
+      localStorage.setItem('ngl_msgs', JSON.stringify(msgs));
+    }
+
+    // Estado de sesión
+    let currentUser = null;
+    let currentLinkUser = null;
+
+    // Registro
+    function register() {
+      const email = document.getElementById('email').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      if (!email || !phone) return alert('Completa todos los campos');
+      let users = getUsers();
+      if (users[email]) return alert('Ya existe una cuenta con ese correo');
+      const userId = btoa(email + ':' + phone).replace(/=/g, '');
+      users[email] = { email, phone, userId };
+      setUsers(users);
+      alert('Registrado correctamente. Ahora inicia sesión.');
+    }
+
+    // Login
+    function login() {
+      const email = document.getElementById('email').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      let users = getUsers();
+      if (!users[email] || users[email].phone !== phone) return alert('Datos incorrectos');
+      currentUser = users[email];
+      localStorage.setItem('ngl_current', email);
+      showMain();
+    }
+
+    // Cerrar sesión
+    function logout() {
+      localStorage.removeItem('ngl_current');
+      currentUser = null;
+      document.getElementById('main-section').classList.add('hidden');
+      document.getElementById('auth-section').classList.remove('hidden');
+      document.getElementById('send-section').classList.add('hidden');
+    }
+
+    // Mostrar secciones
+    function showMain() {
+      document.getElementById('auth-section').classList.add('hidden');
+      document.getElementById('main-section').classList.remove('hidden');
+      document.getElementById('send-section').classList.add('hidden');
+      showHome();
+      // Mostrar link
+      const link = `${location.origin}${location.pathname}?u=${currentUser.userId}`;
+      document.getElementById('my-link').textContent = link;
+    }
+    function showHome() {
+      document.getElementById('home-section').classList.remove('hidden');
+      document.getElementById('inbox-section').classList.add('hidden');
+    }
+    function showInbox() {
+      document.getElementById('home-section').classList.add('hidden');
+      document.getElementById('inbox-section').classList.remove('hidden');
+      loadInbox();
+    }
+
+    // Copiar link
+    function copyLink() {
+      const link = document.getElementById('my-link').textContent;
+      navigator.clipboard.writeText(link);
+      alert('¡Link copiado!');
+    }
+
+    // Cargar mensajes
+    function loadInbox() {
+      const msgs = getMessages();
+      const myMsgs = msgs[currentUser.userId] || [];
+      const box = document.getElementById('messages');
+      box.innerHTML = myMsgs.length
+        ? myMsgs.map(m => `<div class="msg">${m.text}<div class="msg-date">${m.date}</div></div>`).join('')
+        : '<div class="center">No tienes mensajes aún.</div>';
+    }
+
+    // Enviar mensaje anónimo
+    function sendMessage(e) {
+      e.preventDefault();
+      const text = document.getElementById('anon-msg').value.trim();
+      if (!text) return;
+      const msgs = getMessages();
+      if (!msgs[currentLinkUser.userId]) msgs[currentLinkUser.userId] = [];
+      msgs[currentLinkUser.userId].push({ text, date: new Date().toLocaleString() });
+      setMessages(msgs);
+      alert('Mensaje enviado de forma anónima');
+      document.getElementById('anon-msg').value = '';
+    }
+
+    // Revisar si es link de mensaje anónimo
+    function checkAnonLink() {
+      const params = new URLSearchParams(location.search);
+      const u = params.get('u');
+      if (u) {
+        // Buscar usuario por userId
+        const users = getUsers();
+        for (let email in users) {
+          if (users[email].userId === u) {
+            currentLinkUser = users[email];
+            document.getElementById('auth-section').classList.add('hidden');
+            document.getElementById('main-section').classList.add('hidden');
+            document.getElementById('send-section').classList.remove('hidden');
+            return;
+          }
+        }
+        document.body.innerHTML = '<div class="container"><h2>Link inválido</h2></div>';
+      } else {
+        // Si ya hay sesión, mostrar main
+        const email = localStorage.getItem('ngl_current');
+        if (email) {
+          const users = getUsers();
+          if (users[email]) {
+            currentUser = users[email];
+            showMain();
+          }
+        }
+      }
+    }
+
+    checkAnonLink();
+  </script>
+</body>
+</html>
